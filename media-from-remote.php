@@ -27,13 +27,17 @@ add_filter('wp_calculate_image_srcset', function ($sources) use ($remoteProtocol
  * Images written into post content keep the URL they were inserted with, so rewrite their src and srcset as well.
  */
 add_filter('wp_content_img_tag', function ($image) use ($remoteProtocol, $remoteDomain) {
-    return preg_replace_callback('/(\s(?:src|srcset)\s*=\s*)(["\'])(.*?)\2/is', function (array $match) use ($remoteProtocol, $remoteDomain): string {
-        // One URL, or several separated by commas that each may have a size behind them: "a.jpg 300w, b.jpg 600w".
+    return preg_replace_callback('/(\s(src|srcset)\s*=\s*)(["\'])(.*?)\3/is', function (array $match) use ($remoteProtocol, $remoteDomain): string {
+        if (strtolower($match[2]) === 'src') {
+            return $match[1].$match[3].maybe_use_remote_url(trim($match[4]), $remoteProtocol, $remoteDomain).$match[3];
+        }
+
+        // Several URLs separated by commas that each may have a size behind them: "a.jpg 300w, b.jpg 600w".
         $urls = preg_replace_callback('/([^\s,]\S*[^\s,])(\s+[^,]*)?/', function (array $candidate) use ($remoteProtocol, $remoteDomain): string {
             return maybe_use_remote_url($candidate[1], $remoteProtocol, $remoteDomain).($candidate[2] ?? '');
-        }, $match[3]);
+        }, $match[4]);
 
-        return $match[1].$match[2].$urls.$match[2];
+        return $match[1].$match[3].$urls.$match[3];
     }, $image);
 });
 
