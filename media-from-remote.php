@@ -28,8 +28,9 @@ add_filter('wp_calculate_image_srcset', function ($sources) use ($remoteProtocol
  */
 add_filter('wp_content_img_tag', function ($image) use ($remoteProtocol, $remoteDomain) {
     return preg_replace_callback('/(\s(?:src|srcset)\s*=\s*)(["\'])(.*?)\2/is', function (array $match) use ($remoteProtocol, $remoteDomain): string {
-        $urls = preg_replace_callback('/[^\s,"\']+\.(?:jpe?g|png|gif|webp|avif|svg)\b/i', function (array $url) use ($remoteProtocol, $remoteDomain): string {
-            return maybe_use_remote_url($url[0], $remoteProtocol, $remoteDomain);
+        // One URL, or several separated by commas that each may have a size behind them: "a.jpg 300w, b.jpg 600w".
+        $urls = preg_replace_callback('/([^\s,]\S*[^\s,])(\s+[^,]*)?/', function (array $candidate) use ($remoteProtocol, $remoteDomain): string {
+            return maybe_use_remote_url($candidate[1], $remoteProtocol, $remoteDomain).($candidate[2] ?? '');
         }, $match[3]);
 
         return $match[1].$match[2].$urls.$match[2];
@@ -37,11 +38,11 @@ add_filter('wp_content_img_tag', function ($image) use ($remoteProtocol, $remote
 });
 
 /**
- * Replace the local domain with the remote one when the file is missing here and the URL isn't remote already.
+ * Replace this site's domain with the remote one when the file is missing here.
  *
  * Copies of the production database (local, acceptance) then show production's uploads without copying them, while
- * files uploaded on the copy itself keep their own URL. The host is compared exactly: staging.domain.ext contains
- * "domain.ext" but isn't the remote.
+ * files uploaded on the copy itself keep their own URL. URLs on any other host, such as the remote itself or an image
+ * embedded from another site, stay as they are.
  *
  * The URL path is resolved against the current site's uploads directory, not ABSPATH: in Bedrock ABSPATH is web/wp/,
  * while uploads live in web/app/uploads (web/app/uploads/sites/{id} on subsites).
@@ -59,11 +60,12 @@ function maybe_use_remote_url(string $url, string $protocol, string $remoteDomai
         return $url; // Unexpected URL structure.
     }
 
-    if (strcasecmp($parsedUrl['host'] ?? '', $remoteDomain) === 0) {
-        return $url; // Already remote.
+    $uploads = wp_get_upload_dir();
+
+    if (isset($parsedUrl['host']) && strcasecmp($parsedUrl['host'], (string) parse_url($uploads['baseurl'], PHP_URL_HOST)) !== 0) {
+        return $url; // Not on this site: already remote, or someone else's image.
     }
 
-    $uploads = wp_get_upload_dir();
     $uploadsPath = rtrim((string) parse_url($uploads['baseurl'], PHP_URL_PATH), '/');
 
     if (! str_starts_with($parsedUrl['path'], $uploadsPath . '/')) {
@@ -76,7 +78,7 @@ function maybe_use_remote_url(string $url, string $protocol, string $remoteDomai
         return $url; // File exists locally.
     }
 
-    $remoteUrl = sprintf('%s://%s%s', $protocol, $remoteDomain, $parsedUrl['path']);
+    $suffix = substr($url, strcspn($url, '?#')); // Query string and fragment, exactly as they were.
 
-    return $remoteUrl;
+    return sprintf('%s://%s%s%s', $protocol, $remoteDomain, $parsedUrl['path'], $suffix);
 }
