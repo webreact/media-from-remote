@@ -11,10 +11,15 @@ It automatically adjusts media URLs if the file is not found locally by replacin
 
 - Overrides `wp_get_attachment_url()` to fallback to a remote domain.
 - Updates `srcset` values from `wp_calculate_image_srcset()` to match the fallback URL.
+- Rewrites images inside post content, including their `srcset`.
+- Keeps the local URL for files that do exist locally, on Bedrock and multisite too.
 - Eliminates the need to copy media locally during development or staging.
 
 ---
 
 ## Usage
 
-Add this file to the `wp-content/mu-plugins/` directory of your WordPress installation.
+1. Add `media-from-remote.php` to the `mu-plugins` directory: `wp-content/mu-plugins/`, or `web/app/mu-plugins/` on Bedrock.
+2. Set `$remoteDomain` at the top to the production domain, including `www.` if the site uses it.
+
+Use it on local and staging copies only. Keep it out of the project's repository, so it never reaches production.
